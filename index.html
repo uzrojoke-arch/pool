@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>큐 하나 포켓볼</title>
+<meta name="claude:search" content="혼자 즐기는 당구 게임입니다. 큐의 각도, 당점, 세기를 조절해 포켓볼, 캐롬 4구, 3쿠션을 칩니다. 파란 당구대에서 즐기는 billiards, pool 게임입니다.">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9eef0;--ink:#14252c;--panel:#fff;--accent:#b8321f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1b20;--ink:#e6eff2;--panel:#1a2a31;--accent:#e0604a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1b20;--ink:#e6eff2;--panel:#1a2a31;--accent:#e0604a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Gothic A1',sans-serif}
+main{max-width:860px;margin:auto;padding:12px}
+h1{font-size:1.3rem;margin:0 0 4px}p{margin:4px 0 8px;font-size:.9rem}
+canvas{display:block;margin:auto;max-width:100%;touch-action:none}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}
+input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
+button{font:inherit;font-weight:800;padding:10px 12px;border:0;border-radius:8px;background:var(--panel);color:var(--ink)}
+#shoot{flex:1;background:var(--accent);color:#fff}
+#spin{width:88px;height:88px;border-radius:50%;background:#f6f1e4;border:2px solid #888;position:relative;touch-action:none;flex:none}
+#dot{position:absolute;width:16px;height:16px;border-radius:50%;background:#c0271a;transform:translate(-50%,-50%);left:50%;top:50%}
+label{width:6.5em;font-size:.9rem}
+</style></head><body><main>
+<h1>큐 하나 당구</h1>
+<div class="row"><select id="mode" aria-label="게임 종류" style="font:inherit;padding:8px;border-radius:8px;background:var(--panel);color:var(--ink)"><option value="pool">포켓볼</option><option value="c4">캐롬 4구</option><option value="c3">캐롬 3쿠션</option></select></div>
+<div class="row" style="flex-wrap:wrap"><button id="login">Google 로그인</button><span id="me"></span><button id="make" hidden>방 만들기</button><input id="code" hidden placeholder="방 코드" maxlength="6" style="width:6em;font:inherit;padding:8px"><button id="join" hidden>참가</button><button id="leave" hidden>나가기</button></div>
+<p id="vs"></p>
+<p id="msg" aria-live="polite"></p>
+<canvas id="c" aria-label="당구대"></canvas>
+<div class="row"><label for="ang">각도 <b id="av"></b></label><button id="am" aria-label="각도 줄이기">−</button><input id="ang" type="range" min="0" max="360" step="0.5" value="0"><button id="ap" aria-label="각도 늘리기">+</button></div>
+<div class="row"><label for="pow">세기 <b id="pv"></b></label><input id="pow" type="range" min="5" max="100" value="60"></div>
+<div class="row"><div id="spin" aria-label="당점 선택"><div id="dot"></div></div><span id="sv" style="font-size:.9rem;width:6em">당점: 중앙</span><button id="shoot">치기</button><button id="reset">새 게임</button></div>
+<button id="help">규칙설명</button>
+<dialog id="rules" aria-label="규칙설명" style="max-width:min(420px,86vw);max-height:80vh;border:0;border-radius:12px;background:var(--panel);color:var(--ink);line-height:1.6">
+<h2 style="margin-top:0">규칙설명</h2>
+<h3>조작 방법</h3><p>당구대를 누른 채 움직이면 조준합니다. 당점은 위(밀어치기), 아래(끌어치기), 좌우(회전)를 고릅니다. 세기를 정한 뒤 ‘치기’를 누르세요.</p>
+<h3>포켓볼</h3><p>공 9개를 순서에 상관없이 모두 넣으면 성공입니다. 흰 공이 포켓에 빠지면 파울이며 친 횟수가 1 늘어납니다. 처음과 파울 뒤에는 흰 공을 끌어 옮길 수 있습니다.</p>
+<h3>캐롬 4구</h3><p>흰 공으로 빨간 공 2개를 모두 맞히면 +1점입니다. 노란 공을 맞히거나 아무 공도 못 맞히면 −1점입니다.</p>
+<h3>캐롬 3쿠션</h3><p>흰 공으로 노란 공과 빨간 공을 모두 맞혀야 합니다. 두 번째 공을 맞히기 전에 쿠션에 3번 이상 닿으면 +1점입니다.</p>
+<form method="dialog"><button style="width:100%;background:var(--accent);color:#fff">닫기</button></form>
+</dialog>
+<!-- online -->
+</main><script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const W=800,H=400,R=11,M=30,P=[[0,0],[400,-4],[800,0],[0,400],[400,404],[800,400]];
+const col=['#fbfaf2','#e8b400','#1f4fc4','#c8261b','#6b2c91','#e86a10','#13804a','#7a1f28','#161616','#e8b400'];
+let mode='pool',score,balls,cue,shots,moving,hand,tall,spin={x:0,y:0},hit,drag;
+const ball=(n,x,y)=>({n,x,y,vx:0,vy:0,in:false});
+function say(t){$('msg').textContent=t+` (친 횟수 ${shots}, `+(mode=='pool'?`남은 공 ${balls.filter(b=>b.n&&!b.in).length})`:`점수 ${score})`)}
+function init(){mode=$('mode').value;score=0;if(mode!='pool'){cue=ball(0,200,240);balls=[cue,ball(1,200,200),ball(2,600,200)];if(mode=='c4')balls.push(ball(3,400,200));shots=0;moving=false;hand=false;$('ang').value=345;say(mode=='c4'?'빨간 공 2개를 맞혀 보세요':'3쿠션에 도전해 보세요');return}cue=ball(0,200,200);balls=[cue];let n=1;[1,2,3,2,1].forEach((c,i)=>{for(let j=0;j<c;j++)balls.push(ball(n++,560+i*20,200+(j-(c-1)/2)*23))});shots=0;moving=false;hand=true;$('ang').value=0;say('공 9개를 모두 넣어 보세요')}
+function resize(){const vw=Math.min(innerWidth-24,836);tall=vw<600;const lw=tall?H+2*M:W+2*M,lh=tall?W+2*M:H+2*M,s=Math.min(vw/lw,tall?innerHeight*.62/lh:1),d=devicePixelRatio||1;cv.style.width=lw*s+'px';cv.style.height=lh*s+'px';cv.width=lw*s*d;cv.height=lh*s*d;g.setTransform(s*d,0,0,s*d,0,0);if(tall)g.transform(0,1,-1,0,H+2*M,0);g.translate(M,M)}
+function shoot(){if(moving)return;const a=$('ang').value*Math.PI/180,v=$('pow').value*.16;cue.vx=Math.cos(a)*v;cue.vy=Math.sin(a)*v;hit={top:-spin.y,side:spin.x,done:false,potted:0,foul:false,cush:0,seen:new Set(),made:false};shots++;hand=false;moving=true}
+function step(){const N=8;for(let k=0;k<N;k++){
+for(const b of balls){if(b.in)continue;b.x+=b.vx/N;b.y+=b.vy/N;
+if(mode=='pool'&&P.some(p=>Math.hypot(b.x-p[0],b.y-p[1])<21)){b.in=true;b.vx=b.vy=0;if(b.n)hit.potted++;else hit.foul=true;continue}
+const e=b===cue?hit.side*.45:0;
+if(b.x<R||b.x>W-R){const d=b.x<R?1:-1;b.x=b.x<R?R:W-R;const s=Math.abs(b.vx);b.vx=d*s*.85;b.vy-=d*e*s;if(b===cue){hit.side*=.5;hit.cush++}}
+if(b.y<R||b.y>H-R){const d=b.y<R?1:-1;b.y=b.y<R?R:H-R;const s=Math.abs(b.vy);b.vy=d*s*.85;b.vx+=d*e*s;if(b===cue){hit.side*=.5;hit.cush++}}}
+for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){const a=balls[i],b=balls[j];if(a.in||b.in)continue;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(!d||d>=2*R)continue;dx/=d;dy/=d;const o=(2*R-d)/2;a.x-=dx*o;a.y-=dy*o;b.x+=dx*o;b.y+=dy*o;const u=(a.vx-b.vx)*dx+(a.vy-b.vy)*dy;if(u<=0)continue;const ix=a.vx,iy=a.vy,q=u*.97;a.vx-=q*dx;a.vy-=q*dy;b.vx+=q*dx;b.vy+=q*dy;
+if(a===cue&&!hit.seen.has(b.n)){hit.seen.add(b.n);if((mode=='c4'?[2,3]:[1-cue.n,2]).every(n=>hit.seen.has(n)))hit.made=mode=='c4'||hit.cush>=3}
+if(a===cue&&!hit.done){hit.done=true;a.vx+=ix*hit.top*.45;a.vy+=iy*hit.top*.45}}}
+let still=true;for(const b of balls){const s=Math.hypot(b.vx,b.vy);if(!s)continue;const n=Math.max(0,s*.987-.012);if(n<.04)b.vx=b.vy=0;else{b.vx*=n/s;b.vy*=n/s;still=false}}
+if(still)end()}
+function end(){moving=false;if(mode!='pool'){const d=mode=='c4'&&(hit.seen.has(1-cue.n)||!hit.seen.size)?-1:hit.made?1:0;score+=d;say(d>0?'득점! +1':d<0?'감점 −1':'아쉬워요, 득점 없음');return}if(hit.foul){cue.in=false;cue.x=200;cue.y=200;while(balls.some(b=>b!==cue&&!b.in&&Math.hypot(b.x-cue.x,b.y-cue.y)<2*R))cue.x-=2*R+1;shots++;hand=true}
+if(balls.every(b=>!b.n||b.in)){say('성공! 모두 넣었습니다');return}
+say(hit.foul?'파울! 벌타 1. 흰 공을 옮길 수 있어요':hit.potted?`좋아요, ${hit.potted}개 넣었어요`:'다음 샷을 준비하세요')}
+function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function line(x1,y1,x2,y2,c,w){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+function draw(){g.fillStyle='#4a2a18';g.fillRect(-M,-M,W+2*M,H+2*M);g.fillStyle='#17738f';g.fillRect(0,0,W,H);
+if(mode=='pool')P.forEach(p=>circle(p[0],p[1],19,'#08090a'));
+for(const b of balls){if(b.in)continue;circle(b.x+3,b.y+3,R,'#0004');circle(b.x,b.y,R,mode=='pool'?col[b.n]:['#fbfaf2','#f2c200','#c8261b','#c8261b'][b.n]);if(b.n&&mode=='pool'){if(b.n==9){circle(b.x,b.y,R,'#fff');g.fillStyle=col[9];g.fillRect(b.x-9,b.y-6,18,12)}circle(b.x,b.y,6,'#fff');g.save();g.translate(b.x,b.y);if(tall)g.rotate(-Math.PI/2);g.fillStyle='#000';g.font='bold 9px sans-serif';g.textAlign='center';g.fillText(b.n,0,3);g.restore()}}
+if(!moving&&!cue.in&&balls.some(b=>b.n&&!b.in)){const a=$('ang').value*Math.PI/180,x=Math.cos(a),y=Math.sin(a);let t=900,target;
+for(const b of balls){if(b===cue||b.in)continue;const dx=b.x-cue.x,dy=b.y-cue.y,p=dx*x+dy*y,q=4*R*R-(dx*dx+dy*dy-p*p);if(p>0&&q>0&&p-Math.sqrt(q)<t){t=p-Math.sqrt(q);target=b}}
+if(x)t=Math.min(t,((x>0?W-R:R)-cue.x)/x);if(y)t=Math.min(t,((y>0?H-R:R)-cue.y)/y);
+const gx=cue.x+x*t,gy=cue.y+y*t;g.setLineDash([6,6]);line(cue.x,cue.y,gx,gy,'#fffc',1.5);g.setLineDash([]);g.strokeStyle='#fff';g.beginPath();g.arc(gx,gy,R,0,7);g.stroke();
+if(target){const dx=target.x-gx,dy=target.y-gy;line(target.x,target.y,target.x+dx*3,target.y+dy*3,'#ffe27a',2)}
+const s=R+4+$('pow').value*.6,at=d=>[cue.x-x*d,cue.y-y*d];line(...at(s),...at(s+230),'#d9a55b',6);line(...at(s),...at(s+8),'#2b6fd0',6);line(...at(s+160),...at(s+230),'#3a1d10',7)}}
+function loop(){if(moving)step();draw();$('av').textContent=(+$('ang').value)+'°';$('pv').textContent=$('pow').value;$('shoot').disabled=moving;requestAnimationFrame(loop)}
+function pos(e){const r=cv.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height;return tall?[fy*(W+2*M)-M,(1-fx)*(H+2*M)-M]:[fx*(W+2*M)-M,fy*(H+2*M)-M]}
+function point(e){if(!drag||moving)return;let[x,y]=pos(e);if(drag=='move'){x=Math.max(R,Math.min(W-R,x));y=Math.max(R,Math.min(H-R,y));if(!balls.some(b=>b!==cue&&!b.in&&Math.hypot(b.x-x,b.y-y)<2*R)&&!P.some(p=>Math.hypot(x-p[0],y-p[1])<24)){cue.x=x;cue.y=y}}else $('ang').value=(Math.atan2(y-cue.y,x-cue.x)*180/Math.PI+360)%360}
+cv.onpointerdown=e=>{const[x,y]=pos(e);drag=hand&&Math.hypot(x-cue.x,y-cue.y)<R*2.5?'move':'aim';cv.setPointerCapture(e.pointerId);point(e)};cv.onpointermove=point;cv.onpointerup=cv.onpointercancel=()=>drag=null;
+function setSpin(e){const r=$('spin').getBoundingClientRect();let x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1,l=Math.max(1,Math.hypot(x,y)/.8);x/=l;y/=l;spin={x,y};$('dot').style.left=50+x*50+'%';$('dot').style.top=50+y*50+'%';const t=[y<-.25?'상':y>.25?'하':'',x<-.25?'좌':x>.25?'우':''].join('');$('sv').textContent='당점: '+(t||'중앙')}
+$('spin').onpointerdown=e=>{$('spin').setPointerCapture(e.pointerId);setSpin(e)};$('spin').onpointermove=e=>{if(e.buttons)setSpin(e)};
+const nudge=d=>$('ang').value=(+$('ang').value+d+360)%360;
+$('am').onclick=()=>nudge(-.5);$('ap').onclick=()=>nudge(.5);$('shoot').onclick=shoot;$('reset').onclick=init;$('mode').onchange=init;$('help').onclick=()=>$('rules').showModal();
+addEventListener('resize',resize);resize();init();loop();
+</script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-analytics-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyCaj9tJarfIaDg8S92KKcJFr3Ac2c1CudM",authDomain:"poket-ball.firebaseapp.com",projectId:"poket-ball",storageBucket:"poket-ball.firebasestorage.app",messagingSenderId:"460710755540",appId:"1:460710755540:web:a7415e972cb3d172880f41",measurementId:"G-DPMKZWJFN5"});
+try{firebase.analytics()}catch(e){}
+const auth=firebase.auth(),db=firebase.firestore(),GOAL={c4:10,c3:5};
+let user,ref,room,off,me,played,applied,mine=false;
+const baseShoot=shoot,baseEnd=end;
+const fail=e=>alert('오류: '+e.message);
+const pack=()=>balls.map(b=>({n:b.n,x:b.x,y:b.y,in:b.in}));
+function unpack(list,turn){balls=list.map(b=>({...b,vx:0,vy:0}));const n=mode=='pool'?0:turn;balls.sort((a,b)=>(b.n==n)-(a.n==n));cue=balls[0]}
+function ui(){const on=!!ref;$('login').textContent=user?'로그아웃':'Google 로그인';$('me').textContent=user?user.displayName:'';
+$('make').hidden=$('join').hidden=$('code').hidden=!user||on;$('leave').hidden=!on;$('mode').disabled=$('reset').disabled=on;if(!on)$('vs').textContent=''}
+function status(){const s=room.state,n=room.names;
+$('vs').textContent=`방 ${ref.id} | ${n[0]}(${mode=='pool'?'':'흰 공, '}${s.score[0]}) 대 ${n[1]?n[1]+'('+(mode=='pool'?'':'노란 공, ')+s.score[1]+')':'친구를 기다리는 중'}`;
+$('msg').textContent=s.winner!=null?(s.winner<0?'무승부':n[s.winner]+' 승리!'):!room.guest?'친구에게 방 코드를 알려 주세요':s.turn==me?'내 차례입니다':'상대 차례입니다'}
+function sync(){if(!room||moving)return;const h=room.shot;
+if(h&&h.seq>played){played=h.seq;if(h.by!=me){unpack(h.before,h.by);$('ang').value=h.ang;$('pow').value=h.pow;spin={x:h.sx,y:h.sy};mine=false;baseShoot();return}}
+const s=room.state;if(s.seq>=played&&s.seq!==applied){applied=s.seq;unpack(s.balls,s.turn);hand=s.hand&&s.turn==me}
+status()}
+$('shoot').onclick=()=>{if(!ref)return baseShoot();const s=room.state;if(moving||!room.guest||s.winner!=null||s.turn!=me||applied!==s.seq||played>s.seq)return;
+const h={seq:s.seq+1,by:me,ang:+$('ang').value,pow:+$('pow').value,sx:spin.x,sy:spin.y,before:pack()};played=h.seq;mine=true;baseShoot();ref.update({shot:h}).catch(fail)};
+end=function(){if(!ref)return baseEnd();const shooter=mine;mine=false;
+const d=mode=='pool'?hit.potted:mode=='c4'&&(hit.seen.has(1-cue.n)||!hit.seen.size)?-1:hit.made?1:0,keep=d>0&&!hit.foul;
+baseEnd();if(!shooter){sync();return}
+const score=[...room.state.score];score[me]+=d;const turn=keep?me:1-me;let winner=null;
+if(mode=='pool'){if(balls.every(b=>!b.n||b.in))winner=score[0]==score[1]?-1:score[0]>score[1]?0:1}else if(score[me]>=GOAL[mode])winner=me;
+ref.update({state:{seq:played,balls:pack(),score,turn,hand:hit.foul,winner}}).catch(fail)};
+function leave(){if(off)off();ref=room=off=null;ui();init()}
+function enter(r,i){ref=r;me=i;played=applied=-1;ui();off=r.onSnapshot(snap=>{const first=!room;room=snap.data();if(!room)return;
+if(first){$('mode').value=room.mode;init();played=room.state.seq;applied=-1}sync()},fail)}
+$('make').onclick=async()=>{try{init();const r=db.collection('rooms').doc(Math.random().toString(36).slice(2,8).toUpperCase());
+await r.set({host:user.uid,guest:null,names:[user.displayName],mode,shot:null,state:{seq:0,balls:pack(),score:[0,0],turn:0,hand:mode=='pool',winner:null}});enter(r,0)}catch(e){fail(e)}};
+$('join').onclick=async()=>{try{const id=$('code').value.trim().toUpperCase();if(!id)return;const r=db.collection('rooms').doc(id);
+const i=await db.runTransaction(async t=>{const d=(await t.get(r)).data();if(!d)throw Error('없는 방입니다');if(d.host==user.uid)return 0;if(d.guest==user.uid)return 1;if(d.guest)throw Error('방이 가득 찼습니다');t.update(r,{guest:user.uid,names:[d.names[0],user.displayName]});return 1});enter(r,i)}catch(e){fail(e)}};
+$('leave').onclick=leave;
+$('login').onclick=()=>user?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(fail);
+auth.onAuthStateChanged(u=>{user=u;if(!u&&ref)leave();ui()});
+</script>
+</body></html>
